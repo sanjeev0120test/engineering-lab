@@ -12,8 +12,10 @@ name: auto-merge
 # default, so a workflow triggered by it never starts.
 # Branch rules still apply (required checks, no force push).
 # GITHUB_TOKEN merges do not start push workflows on main, and GitHub can refuse
-# them for workflow-file changes. An AUTO_MERGE_TOKEN secret (set for Actions
-# and for Dependabot) with contents, pull-requests and workflows write lifts both.
+# them for workflow-file changes. After a successful merge this workflow
+# dispatches ci and gitleaks on main so the default branch is still verified.
+# An AUTO_MERGE_TOKEN secret (set for Actions and for Dependabot) with contents,
+# pull-requests and workflows write lifts the workflow-file merge restriction.
 
 on:
   pull_request:
@@ -43,6 +45,7 @@ jobs:
       || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')
       || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     steps:
@@ -150,6 +153,7 @@ jobs:
           merge() {
             local n="$1" sha="$2" title="$3" failing="$4" workflows
             if gh pr merge "$n" --repo "$repo" --squash --match-head-commit "$sha"; then
+              merged_any=true
               log "#$n merged at ${sha:0:12} — $title"
               if [[ -n "$failing" ]]; then
                 gh pr comment "$n" --repo "$repo" --body \
@@ -245,6 +249,7 @@ jobs:
             done <<<"$merged"
           }
 
+          merged_any=false
           if [[ -z "${numbers//[[:space:]]/}" ]]; then
             log "no open pull requests to process"
           fi
@@ -254,3 +259,14 @@ jobs:
             fi
           done <<<"$numbers"
           prune_merged_branches
+          # GITHUB_TOKEN merges skip push workflows; re-verify main explicitly.
+          if [[ "$merged_any" == true ]]; then
+            default="$(retry gh api "repos/$repo" --jq .default_branch)" || default=main
+            for workflow in ci.yml gitleaks.yml; do
+              if gh workflow run "$workflow" --repo "$repo" --ref "$default"; then
+                log "dispatched $workflow on $default"
+              else
+                log "could not dispatch $workflow on $default"
+              fi
+            done
+          fi

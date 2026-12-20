@@ -1,77 +1,84 @@
 # engineering-lab
 
-Production-minded lab for local infrastructure automation. The repository ships a validated Ansible controller layout, an IAM policy sample, cross-platform helper scripts, and a fast CI gate.
+Local engineering lab for Ansible, IAM samples, and repository validation. Clone it, run one setup command, and get a checked controller plus a CI gate that finishes in well under two minutes.
 
 [![ci](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/ci.yml)
 [![gitleaks](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/gitleaks.yml)
 
-## What this repository is
+## Contents
 
-`engineering-lab` is a small, executable engineering system:
+- [What this repository does](#what-this-repository-does)
+- [Architecture](#architecture)
+- [Prerequisites](#prerequisites)
+- [Quick start](#quick-start)
+- [Daily commands](#daily-commands)
+- [CLI](#cli)
+- [CI and merge model](#ci-and-merge-model)
+- [Engineering standards](#engineering-standards)
+- [Troubleshooting](#troubleshooting)
+- [Security](#security)
+- [License](#license)
 
-- A Python validator (`engineering-lab validate`) checks structure, IAM JSON, Ansible manifests, scripts, and CI timeouts.
-- Ansible runs from a pinned virtualenv and a localhost playbook that proves the controller works.
-- Windows uses WSL as the Ansible controller. macOS and Linux use a native virtualenv.
-- GitHub Actions runs lint, tests, validation, shell checks, and Ansible syntax in parallel, each with a two-minute timeout.
+## What this repository does
+
+Use this repo when you need a small, repeatable lab that proves three things:
+
+1. The checkout is structurally valid.
+2. Ansible can run a localhost health playbook from a pinned virtualenv.
+3. Every pull request is linted, tested, and scanned before merge.
+
+| Outcome | How you get it |
+|---------|----------------|
+| Validate the tree | `python -m engineering_lab validate` |
+| Prove Ansible works | `ansible-playbook ansible/playbooks/lab_health.yml` through the OS helper |
+| Prove a change is safe | `.\scripts\check.ps1` or `./scripts/check.sh`, then GitHub Actions `ci` |
+
+Windows runs Ansible in WSL. macOS and Linux run Ansible in a native `.venv`. Validation, Ruff, and pytest run in `.venv` on every OS.
 
 ## Architecture
 
 ```text
-                 +---------------------------+
-                 |  GitHub Actions           |
-                 |  ci / gitleaks / scorecard|
-                 +-------------+-------------+
-                               |
-                               v
- +-------------+     +---------+----------+     +------------------+
- | scripts/    | --> | engineering_lab    | --> | ansible/         |
- | setup/check |     | validate + doctor  |     | cfg, inventory,  |
- | OS helpers  |     | pytest + ruff      |     | lab_health.yml   |
- +-------------+     +---------+----------+     +------------------+
-                               |
-                               v
-                     +---------+----------+
-                     | iam/               |
-                     | policy sample JSON |
-                     +--------------------+
+Developer laptop                         GitHub
+----------------                         ------
+setup.ps1 / setup.sh                     pull_request
+        |                                      |
+        v                                      v
+   .venv  --->  ruff, pytest, validate     ci: python | shell | ansible
+        |                                      |
+        +--> ansible helper                    +--> gitleaks
+                 |                             |
+                 v                             v
+        ansible/lab_health.yml            auto-merge if checks are green
+                                               |
+                                               v
+                                         dispatch ci + gitleaks on main
 ```
 
-| Layer | Responsibility |
-|-------|----------------|
-| `src/engineering_lab` | Repository validation CLI and typed findings |
-| `tests/` | Unit and CLI tests for the validator |
-| `ansible/` | Controller config, localhost inventory, health playbook, Galaxy collections |
-| `scripts/` | Setup, check, and OS-specific Ansible launchers |
-| `iam/` | Sample AWS MCP IAM policy, validated as JSON |
-| `.github/workflows/` | CI, secret scanning, SBOM, Scorecard, auto-merge |
-
-## Repository layout
-
-| Path | Purpose |
-|------|---------|
-| [`src/engineering_lab/`](src/engineering_lab/) | Validation package and CLI |
-| [`tests/`](tests/) | Pytest suite |
-| [`ansible/`](ansible/) | Ansible config, inventory, playbook, collections |
-| [`scripts/`](scripts/) | Setup, check, and Ansible helpers |
-| [`iam/aws-mcp-preview-policy.json`](iam/aws-mcp-preview-policy.json) | Sample IAM policy for AWS MCP preview |
+| Path | Responsibility |
+|------|----------------|
+| [`src/engineering_lab/`](src/engineering_lab/) | Validation CLI and typed findings |
+| [`tests/`](tests/) | Unit and CLI tests |
+| [`ansible/`](ansible/) | Config, localhost inventory, health playbook, Galaxy collections |
+| [`scripts/`](scripts/) | Setup, local quality gate, OS-specific Ansible launchers |
+| [`iam/aws-mcp-preview-policy.json`](iam/aws-mcp-preview-policy.json) | Sample IAM policy, checked as JSON |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Merge gate: lint, tests, validation, shell, Ansible |
 | [`requirements-ansible.txt`](requirements-ansible.txt) | Ansible Core and ansible-lint pins |
-| [`pyproject.toml`](pyproject.toml) | Package metadata, pytest, and Ruff config |
+| [`pyproject.toml`](pyproject.toml) | Package metadata, pytest, and Ruff |
 
-Virtualenvs are gitignored:
+Virtualenvs stay out of git:
 
-| OS | Path | Used by |
-|----|------|---------|
-| Windows / macOS / Linux validation | `.venv/` | `scripts/setup.ps1`, `scripts/check.ps1`, `scripts/check.sh` |
-| macOS / Linux Ansible | `.venv/` | [`scripts/ansible-macos.sh`](scripts/ansible-macos.sh) |
-| Windows Ansible (WSL) | `.venv-wsl/` | [`scripts/ansible-wsl.ps1`](scripts/ansible-wsl.ps1) |
+| Environment | Path | Used for |
+|-------------|------|----------|
+| Windows, macOS, Linux | `.venv/` | Validator, tests, native Ansible |
+| Windows Ansible controller | `.venv-wsl/` | Ansible inside WSL |
 
 ## Prerequisites
 
-| Tool | Role |
-|------|------|
-| Git | Version control |
-| Python 3.11+ | Validator, tests, Ansible controller |
-| WSL + Ubuntu | Ansible controller on Windows |
+| Tool | Required for |
+|------|----------------|
+| Git | Clone and pull requests |
+| Python 3.11+ | Validator, tests, Ansible |
+| WSL with Ubuntu | Ansible on Windows |
 | [Gitleaks](https://github.com/gitleaks/gitleaks) | Optional local secret scan |
 
 ```bash
@@ -79,7 +86,7 @@ git --version
 python --version
 ```
 
-On Windows, `python` is the expected interpreter. On macOS and Linux, `python3` is used by the shell helpers.
+On Windows, use `python`. On macOS and Linux, the shell helpers use `python3`.
 
 ## Quick start
 
@@ -90,12 +97,16 @@ cd engineering-lab
 
 ### Windows
 
+Validation environment:
+
 ```powershell
 .\scripts\setup.ps1
 .\scripts\check.ps1
 ```
 
-Ansible on Windows:
+Expected result: Ruff reports no issues, pytest prints `10 passed`, and validation prints `validation passed`.
+
+Ansible controller:
 
 ```powershell
 wsl -d Ubuntu -- bash -lc "cd /mnt/c/dev/engineering-lab && bash scripts/setup.sh --wsl"
@@ -103,26 +114,33 @@ wsl -d Ubuntu -- bash -lc "cd /mnt/c/dev/engineering-lab && bash scripts/setup.s
 .\scripts\ansible-wsl.ps1 ansible-playbook ansible/playbooks/lab_health.yml
 ```
 
-Use `-Distro <Name>` if the distribution is not `Ubuntu` (`wsl -l -v`).
+Replace `C:\dev\engineering-lab` with your checkout path. Use `-Distro <Name>` when the WSL distribution is not Ubuntu (`wsl -l -v`).
+
+A successful playbook run ends with `failed=0` for `localhost`.
 
 ### macOS and Linux
 
 ```bash
+chmod +x scripts/*.sh
 ./scripts/setup.sh
 ./scripts/check.sh
 ./scripts/ansible-macos.sh ansible-playbook ansible/playbooks/lab_health.yml
 ```
 
-## Usage
+`setup.sh` creates `.venv`, installs the Python package and Ansible pins, and installs Galaxy collections into `.ansible/collections`.
 
-Validate the repository:
+After a Dependabot bump to [`requirements-ansible.txt`](requirements-ansible.txt), re-run setup so the local controller matches the new pins.
+
+## Daily commands
+
+Validate only:
 
 ```bash
 python -m engineering_lab validate
 python -m engineering_lab doctor
 ```
 
-Run the quality gate:
+Full local gate:
 
 ```powershell
 .\scripts\check.ps1
@@ -130,72 +148,96 @@ Run the quality gate:
 
 ```bash
 ./scripts/check.sh
-# or
 make check
 ```
 
-Run Ansible through the helper so `ANSIBLE_CONFIG` and the virtualenv stay consistent:
+Ansible through the helper, so `ANSIBLE_CONFIG` and the virtualenv stay consistent:
+
+```powershell
+.\scripts\ansible-wsl.ps1 ansible-lint ansible/playbooks/lab_health.yml
+```
 
 ```bash
 ./scripts/ansible-macos.sh ansible-lint ansible/playbooks/lab_health.yml
 ```
 
-```powershell
-.\scripts\ansible-wsl.ps1 ansible-playbook ansible/playbooks/lab_health.yml
+## CLI
+
+| Command | Purpose | Success output |
+|---------|---------|----------------|
+| `python -m engineering_lab validate` | Check required files, IAM JSON, Ansible layout, scripts, and CI timeouts | `validation passed (0 warning(s))` |
+| `python -m engineering_lab doctor` | Print version, Python, root, then validate | version block plus `validation passed` |
+| `python -m engineering_lab --version` | Print the package version | `engineering-lab 1.0.0` |
+
+`--root PATH` points the commands at a checkout other than the current directory.
+
+Exit codes: `0` success, `1` validation errors, `2` the root could not be resolved or a file could not be read.
+
+## CI and merge model
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) is the merge gate. Jobs run in parallel. Each job has a two-minute timeout.
+
+| Job | What it proves |
+|-----|----------------|
+| `python` | Ruff, pytest, and repository validation |
+| `shell` | Bash syntax, ShellCheck, PowerShell parse, actionlint |
+| `ansible` | Playbook syntax and ansible-lint |
+
+Other workflows:
+
+| Workflow | When it runs | Purpose |
+|----------|--------------|---------|
+| [`gitleaks.yml`](.github/workflows/gitleaks.yml) | Pull request, `main`, manual | Secret scan of git history |
+| [`sbom.yml`](.github/workflows/sbom.yml) | Weekly and manual | SPDX SBOM artifact |
+| [`scorecard.yml`](.github/workflows/scorecard.yml) | Weekly and manual | OSSF Scorecard |
+| [`auto-merge.yml`](.github/workflows/auto-merge.yml) | Pull request, CI completion, hourly | Squash-merge eligible green PRs |
+
+`main` rejects deletion and force-push. Pull requests must pass `python`, `shell`, `ansible`, and `secrets scan` before merge. Auto-merge uses `GITHUB_TOKEN`, and GitHub does not start `push` workflows for those merges. After a successful auto-merge, the workflow dispatches `ci` and `gitleaks` on `main` so the default branch is still verified.
+
+Manual verification of `main`:
+
+```bash
+gh workflow run ci.yml --ref main
+gh workflow run gitleaks.yml --ref main
+gh run list --branch main --limit 10
 ```
-
-## CI
-
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) is the merge gate:
-
-| Job | Checks | Timeout |
-|-----|--------|---------|
-| `python` | Ruff, pytest, `engineering-lab validate` | 2 minutes |
-| `shell` | `bash -n`, ShellCheck, PowerShell parse, actionlint | 2 minutes |
-| `ansible` | `ansible-playbook --syntax-check`, ansible-lint | 2 minutes |
-
-Supporting workflows:
-
-- [`gitleaks.yml`](.github/workflows/gitleaks.yml) scans git history for secrets
-- [`sbom.yml`](.github/workflows/sbom.yml) publishes a weekly SPDX SBOM
-- [`scorecard.yml`](.github/workflows/scorecard.yml) runs OSSF Scorecard
-- [`auto-merge.yml`](.github/workflows/auto-merge.yml) merges eligible green pull requests
 
 ## Engineering standards
 
 - Keep secrets out of git. Copy [`.env.example`](.env.example) to `.env` locally.
 - Pin GitHub Actions to commit SHAs.
-- Fail closed: missing files, invalid JSON/YAML, and broken scripts fail validation.
-- Prefer small, reviewable changes with a known rollback.
-- Run `.\scripts\check.ps1` or `./scripts/check.sh` before opening a pull request.
+- Fail closed: missing files, invalid JSON or YAML, and broken scripts fail validation.
+- Re-run setup after dependency bumps.
+- Run the local quality gate before opening a pull request.
+- Prefer a small change with a known rollback.
 - Non-security major dependency updates stay open. Security fixes merge only after checks succeed.
 
 ## Troubleshooting
 
-| Symptom | What to check |
-|---------|----------------|
-| `python` / `python3` not found | Install Python 3.11+ and reopen the shell |
+| Symptom | What to do |
+|---------|------------|
+| `python` or `python3` not found | Install Python 3.11+ and open a new shell |
 | `Missing virtualenv` | Run `.\scripts\setup.ps1` or `./scripts/setup.sh` |
-| WSL script path errors | Use a drive-letter checkout such as `C:\dev\engineering-lab` |
-| Wrong WSL distro | `wsl -l -v`, then pass `-Distro <ExactName>` |
+| Ansible version is older than `requirements-ansible.txt` | Re-run setup for that environment |
+| WSL path error | Use a drive-letter checkout such as `C:\dev\engineering-lab` |
+| Wrong WSL distro | Run `wsl -l -v`, then pass `-Distro <ExactName>` |
 | `ansible-galaxy` fails | Upgrade pip, confirm Galaxy is reachable, retry setup |
-| CI timeout on Ansible | Re-run the job; the workflow caches pip wheels after the first run |
+| CI is green on the PR but missing on `main` | Wait for the post-merge dispatch, or run the manual `gh workflow run` commands above |
+| Auto-merge leaves a workflow-file PR open | Set `AUTO_MERGE_TOKEN` with contents, pull-requests, and workflows write |
 
-## Secrets and local-only configuration
+## Security
 
-- Commit [`.gitignore`](.gitignore). It is the shared rulebook for files that must not enter git.
-- Put secrets in `.env`, `*.tfvars`, or your OS user profile. Those paths are ignored.
-- Use Git Credential Manager or `gh auth login`. Do not embed tokens in remotes.
-- Scan before push: `gitleaks detect -v`.
+- Report vulnerabilities through GitHub private vulnerability reporting. See [SECURITY.md](SECURITY.md).
+- Gitleaks scans pull requests and `main`.
+- [`iam/aws-mcp-preview-policy.json`](iam/aws-mcp-preview-policy.json) is a lab sample. Scope `Resource` and actions before using it in a real AWS account.
+- Do not commit `.env`, virtualenvs, Terraform state, or cloud credentials.
 
-## Cursor IDE
+Cursor MCP config stays in the user profile, not in this repository:
 
-This repository does not ship a per-project `mcp.json`. Configure MCP in the user Cursor directory:
-
-| OS | MCP config | Rules |
-|----|------------|-------|
-| Windows | `%USERPROFILE%\.cursor\mcp.json` | `%USERPROFILE%\.cursor\rules\` |
-| macOS / Linux | `~/.cursor/mcp.json` | `~/.cursor/rules/` |
+| OS | MCP config |
+|----|------------|
+| Windows | `%USERPROFILE%\.cursor\mcp.json` |
+| macOS / Linux | `~/.cursor/mcp.json` |
 
 ## License
 
