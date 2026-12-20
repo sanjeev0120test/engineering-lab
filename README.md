@@ -3,7 +3,6 @@
 Local engineering lab for Ansible, IAM samples, and repository validation. Clone it, run one setup command, and get a checked controller plus a CI gate that finishes in well under two minutes.
 
 [![ci](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/ci.yml)
-[![gitleaks](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/gitleaks.yml)
 
 ## Contents
 
@@ -238,7 +237,3 @@ Cursor MCP config stays in the user profile, not in this repository:
 |----|------------|
 | Windows | `%USERPROFILE%\.cursor\mcp.json` |
 | macOS / Linux | `~/.cursor/mcp.json` |
-
-## License
-
-See [LICENSE](LICENSE).
