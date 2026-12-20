@@ -15,3 +15,18 @@ updates:
       github_actions:
         patterns:
           - "*"
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+    open-pull-requests-limit: 5
+    groups:
+      python:
+        patterns:
+          - "*"
