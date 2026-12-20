@@ -1,0 +1,24 @@
+---
+- name: Engineering lab controller health check
+  hosts: localhost
+  gather_facts: true
+  tasks:
+    - name: Report controller identity
+      ansible.builtin.debug:
+        msg:
+          hostname: "{{ ansible_hostname }}"
+          os_family: "{{ ansible_os_family }}"
+          python: "{{ ansible_python_version }}"
+          user: "{{ ansible_user_id }}"
+
+    - name: Confirm the lab checkout is readable
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/lab_health.yml"
+      register: playbook_stat
+
+    - name: Fail when the playbook path is missing
+      ansible.builtin.assert:
+        that:
+          - playbook_stat.stat.exists
+        fail_msg: lab_health.yml is not readable from the controller
+        success_msg: Ansible controller can read the lab playbook

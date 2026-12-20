@@ -98,3 +98,6 @@ coverage/
 .coverage
 htmlcov/
 *.cover
+
+# Ansible local collections and temp files
+.ansible/

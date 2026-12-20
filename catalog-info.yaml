@@ -2,7 +2,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: engineering-lab
-  description: Platform component
+  description: Engineering lab for Ansible, IAM samples, and repository validation
   annotations:
     github.com/project-slug: sanjeev0120test/engineering-lab
 spec:

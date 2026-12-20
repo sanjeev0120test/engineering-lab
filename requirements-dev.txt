@@ -1,0 +1,3 @@
+# Developer tools for lint, tests, and local validation.
+# Install into .venv (Windows/macOS/Linux): pip install -r requirements-dev.txt
+-e ".[dev]"

@@ -1,175 +1,201 @@
 # engineering-lab
 
-Experiments and tooling for cloud, containers, and infrastructure automation.
+Production-minded lab for local infrastructure automation. The repository ships a validated Ansible controller layout, an IAM policy sample, cross-platform helper scripts, and a fast CI gate.
 
-## Quick start: Ansible locally (macOS vs Windows)
+[![ci](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/ci.yml)
+[![gitleaks](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/sanjeev0120test/engineering-lab/actions/workflows/gitleaks.yml)
 
-| Step | macOS / Linux (native) | Windows (PowerShell + WSL) |
-|------|------------------------|----------------------------|
-| 1. Clone | `git clone … && cd engineering-lab` | Same |
-| 2. One-time venv + deps | See [Ansible on macOS](#ansible-on-macos-and-native-linux) (`.venv/`) | See [Ansible on WSL](#ansible-on-wsl-windows) (`.venv-wsl/` inside WSL) |
-| 3. Run tools | `./scripts/ansible-macos.sh ansible --version` | `.\scripts\ansible-wsl.ps1 ansible --version` |
-| 4. Lint (optional) | `./scripts/ansible-macos.sh ansible-lint .` | `.\scripts\ansible-wsl.ps1 ansible-lint .` |
+## What this repository is
 
-**Rule of thumb:** Ansible runs **inside** a Python virtualenv; this repo never commits the venv. Controllers: **native shell** on Mac/Linux, **WSL Linux** on Windows (not Windows Python for playbooks).
+`engineering-lab` is a small, executable engineering system:
+
+- A Python validator (`engineering-lab validate`) checks structure, IAM JSON, Ansible manifests, scripts, and CI timeouts.
+- Ansible runs from a pinned virtualenv and a localhost playbook that proves the controller works.
+- Windows uses WSL as the Ansible controller. macOS and Linux use a native virtualenv.
+- GitHub Actions runs lint, tests, validation, shell checks, and Ansible syntax in parallel, each with a two-minute timeout.
+
+## Architecture
+
+```text
+                 +---------------------------+
+                 |  GitHub Actions           |
+                 |  ci / gitleaks / scorecard|
+                 +-------------+-------------+
+                               |
+                               v
+ +-------------+     +---------+----------+     +------------------+
+ | scripts/    | --> | engineering_lab    | --> | ansible/         |
+ | setup/check |     | validate + doctor  |     | cfg, inventory,  |
+ | OS helpers  |     | pytest + ruff      |     | lab_health.yml   |
+ +-------------+     +---------+----------+     +------------------+
+                               |
+                               v
+                     +---------+----------+
+                     | iam/               |
+                     | policy sample JSON |
+                     +--------------------+
+```
+
+| Layer | Responsibility |
+|-------|----------------|
+| `src/engineering_lab` | Repository validation CLI and typed findings |
+| `tests/` | Unit and CLI tests for the validator |
+| `ansible/` | Controller config, localhost inventory, health playbook, Galaxy collections |
+| `scripts/` | Setup, check, and OS-specific Ansible launchers |
+| `iam/` | Sample AWS MCP IAM policy, validated as JSON |
+| `.github/workflows/` | CI, secret scanning, SBOM, Scorecard, auto-merge |
 
 ## Repository layout
 
 | Path | Purpose |
 |------|---------|
-| [`ansible/`](ansible/) | Ansible Galaxy collections manifest (`collections.yml`) |
-| [`scripts/`](scripts/) | Helpers: [`ansible-macos.sh`](scripts/ansible-macos.sh) (macOS / native Linux), [`ansible-wsl.ps1`](scripts/ansible-wsl.ps1) (Windows + WSL) |
-| [`requirements-ansible.txt`](requirements-ansible.txt) | Python pins for Ansible Core and `ansible-lint` (install into a local venv — not committed) |
-| [`iam/`](iam/) | IAM-related material (as present on `main`) |
+| [`src/engineering_lab/`](src/engineering_lab/) | Validation package and CLI |
+| [`tests/`](tests/) | Pytest suite |
+| [`ansible/`](ansible/) | Ansible config, inventory, playbook, collections |
+| [`scripts/`](scripts/) | Setup, check, and Ansible helpers |
+| [`iam/aws-mcp-preview-policy.json`](iam/aws-mcp-preview-policy.json) | Sample IAM policy for AWS MCP preview |
+| [`requirements-ansible.txt`](requirements-ansible.txt) | Ansible Core and ansible-lint pins |
+| [`pyproject.toml`](pyproject.toml) | Package metadata, pytest, and Ruff config |
 
-**Virtualenv locations (all gitignored):**
+Virtualenvs are gitignored:
 
 | OS | Path | Used by |
 |----|------|---------|
-| macOS / Linux (native) | `.venv/` | [`scripts/ansible-macos.sh`](scripts/ansible-macos.sh) |
-| Windows (WSL) | `.venv-wsl/` | [`scripts/ansible-wsl.ps1`](scripts/ansible-wsl.ps1) |
+| Windows / macOS / Linux validation | `.venv/` | `scripts/setup.ps1`, `scripts/check.ps1`, `scripts/check.sh` |
+| macOS / Linux Ansible | `.venv/` | [`scripts/ansible-macos.sh`](scripts/ansible-macos.sh) |
+| Windows Ansible (WSL) | `.venv-wsl/` | [`scripts/ansible-wsl.ps1`](scripts/ansible-wsl.ps1) |
 
 ## Prerequisites
-
-### Windows
-
-Install via [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/) or vendor installers.
-
-### macOS
-
-Install via [Homebrew](https://brew.sh/) where applicable (`brew install python`, `brew install --cask docker`, etc.), or use vendor installers. **Python 3** must be available as `python3` (Xcode Command Line Tools or Homebrew).
-
-### Toolchain
 
 | Tool | Role |
 |------|------|
 | Git | Version control |
-| Node.js | JavaScript / tooling |
-| Python 3 | Scripts / automation; Ansible controller |
-| Java | JVM projects (optional) |
-| Docker | Containers; required for kind |
-| Terraform | Infrastructure as code |
-| AWS CLI v2 | AWS API |
-| GitHub CLI (gh) | GitHub from the terminal |
-| kubectl | Kubernetes |
-| Helm | Kubernetes packages |
-| kind | Local Kubernetes clusters |
-| [Gitleaks](https://github.com/gitleaks/gitleaks) | Local secret scanning in repo and history |
-
-Verify versions:
+| Python 3.11+ | Validator, tests, Ansible controller |
+| WSL + Ubuntu | Ansible controller on Windows |
+| [Gitleaks](https://github.com/gitleaks/gitleaks) | Optional local secret scan |
 
 ```bash
 git --version
-node --version
-python3 --version
-java -version
-docker --version
-terraform -version
-aws --version
-gh version
-kubectl version --client
-helm version
-kind --version
-gitleaks version
+python --version
 ```
 
-On **Windows PowerShell** you can use the same commands, or `python` instead of `python3` if that is how Python is exposed on your PATH.
+On Windows, `python` is the expected interpreter. On macOS and Linux, `python3` is used by the shell helpers.
 
-If `terraform version` shows `windows_386`, an older 32-bit `terraform.exe` earlier on your `PATH` is shadowing the correct build. Remove or rename it so the `windows_amd64` binary from winget is used.
-
-## Ansible on macOS (and native Linux)
-
-Use a **local virtualenv** at `.venv/` (gitignored). [`scripts/ansible-macos.sh`](scripts/ansible-macos.sh) activates it and runs your command from the **repository root**, so Ansible resolves paths and config consistently.
-
-### One-time setup
-
-From the repository root in **Terminal** (bash/zsh):
-
-```bash
-# If ./scripts/ansible-macos.sh is not executable: chmod +x scripts/ansible-macos.sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements-ansible.txt
-ansible-galaxy collection install -r ansible/collections.yml
-deactivate
-```
-
-### Day-to-day
-
-```bash
-./scripts/ansible-macos.sh ansible --version
-./scripts/ansible-macos.sh ansible-lint .
-./scripts/ansible-macos.sh ansible-playbook -i inventory playbook.yml
-```
-
-- With **no arguments**, the script opens an interactive shell (`$SHELL`, default `/bin/zsh` on macOS) with the venv activated.
-- The same script works on **Linux** (non-WSL) if you use `.venv/` the same way.
-
-## Ansible on WSL (Windows)
-
-Ansible is most reliable on Windows when the **controller** runs inside **WSL** (Linux) with a dedicated virtual environment at `.venv-wsl/` (gitignored).
-
-1. Open WSL (e.g. Ubuntu), `cd` to this repository clone (Linux path under `/mnt/...`).
-2. Create and activate a venv, install Python deps, install collections:
-
-```bash
-python3 -m venv .venv-wsl
-source .venv-wsl/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements-ansible.txt
-ansible-galaxy collection install -r ansible/collections.yml
-```
-
-3. From **PowerShell** at the repo root on Windows, delegate to that venv via [`scripts/ansible-wsl.ps1`](scripts/ansible-wsl.ps1):
-
-```powershell
-.\scripts\ansible-wsl.ps1 ansible --version
-.\scripts\ansible-wsl.ps1 ansible-lint .
-```
-
-Use `-Distro <Name>` if your distribution is not `Ubuntu` (list distros: `wsl -l -v`). Example: `.\scripts\ansible-wsl.ps1 -Distro Debian ansible --version`.
-
-**Requirements:** Repository must live on a **drive letter path** (e.g. `C:\dev\...`). UNC (`\\server\share`) paths are not supported by this script. The WSL path must exist at `/mnt/<drive>/...`.
-
-## Troubleshooting (Ansible / local dev)
-
-| Symptom | What to check |
-|--------|----------------|
-| `python3: command not found` (Mac) | Install Xcode Command Line Tools (`xcode-select --install`) or `brew install python`. |
-| `Missing virtualenv` when running helper | Complete the one-time venv + `pip install` + `ansible-galaxy collection install` for your OS (see tables above). |
-| `ansible-galaxy collection install` fails | Upgrade pip first; check TLS/proxy; verify [Galaxy](https://galaxy.ansible.com/) is reachable. Collections listed in [`ansible/collections.yml`](ansible/collections.yml) must exist on Galaxy (e.g. `ansible.utils`, `ansible.mcp`). |
-| WSL script errors on path | Use a checkout under `C:\` (or `D:\` etc.), not a UNC path. |
-| Wrong WSL distro | Run `wsl -l -v`, then pass `-Distro <ExactName>` to `ansible-wsl.ps1`. |
-| Line endings on Windows | Shell scripts use LF per [`.gitattributes`](.gitattributes); clone with `core.autocrlf` left to Git defaults for your platform. |
-
-## Cursor IDE: MCP and rules (global only)
-
-This repository does **not** ship a per-project `mcp.json`. Configure MCP once in your **user** Cursor directory so it applies to every workspace:
-
-| OS | MCP config | Rules (`.mdc`) |
-|----|------------|----------------|
-| Windows | `%USERPROFILE%\.cursor\mcp.json` | `%USERPROFILE%\.cursor\rules\` |
-| macOS / Linux | `~/.cursor/mcp.json` | `~/.cursor/rules/` |
-
-Keep secrets out of git: the real MCP file stays on your machine; do not copy it into this repo or commit tokens.
-
-**Cursor rules** use `alwaysApply: true` in frontmatter. Do not add project-level `.cursor/rules/` unless you have a deliberate exception for one repository.
-
-## Clone and work locally
+## Quick start
 
 ```bash
 git clone https://github.com/sanjeev0120test/engineering-lab.git
 cd engineering-lab
 ```
 
+### Windows
+
+```powershell
+.\scripts\setup.ps1
+.\scripts\check.ps1
+```
+
+Ansible on Windows:
+
+```powershell
+wsl -d Ubuntu -- bash -lc "cd /mnt/c/dev/engineering-lab && bash scripts/setup.sh --wsl"
+.\scripts\ansible-wsl.ps1 ansible --version
+.\scripts\ansible-wsl.ps1 ansible-playbook ansible/playbooks/lab_health.yml
+```
+
+Use `-Distro <Name>` if the distribution is not `Ubuntu` (`wsl -l -v`).
+
+### macOS and Linux
+
+```bash
+./scripts/setup.sh
+./scripts/check.sh
+./scripts/ansible-macos.sh ansible-playbook ansible/playbooks/lab_health.yml
+```
+
+## Usage
+
+Validate the repository:
+
+```bash
+python -m engineering_lab validate
+python -m engineering_lab doctor
+```
+
+Run the quality gate:
+
+```powershell
+.\scripts\check.ps1
+```
+
+```bash
+./scripts/check.sh
+# or
+make check
+```
+
+Run Ansible through the helper so `ANSIBLE_CONFIG` and the virtualenv stay consistent:
+
+```bash
+./scripts/ansible-macos.sh ansible-lint ansible/playbooks/lab_health.yml
+```
+
+```powershell
+.\scripts\ansible-wsl.ps1 ansible-playbook ansible/playbooks/lab_health.yml
+```
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) is the merge gate:
+
+| Job | Checks | Timeout |
+|-----|--------|---------|
+| `python` | Ruff, pytest, `engineering-lab validate` | 2 minutes |
+| `shell` | `bash -n`, ShellCheck, PowerShell parse, actionlint | 2 minutes |
+| `ansible` | `ansible-playbook --syntax-check`, ansible-lint | 2 minutes |
+
+Supporting workflows:
+
+- [`gitleaks.yml`](.github/workflows/gitleaks.yml) scans git history for secrets
+- [`sbom.yml`](.github/workflows/sbom.yml) publishes a weekly SPDX SBOM
+- [`scorecard.yml`](.github/workflows/scorecard.yml) runs OSSF Scorecard
+- [`auto-merge.yml`](.github/workflows/auto-merge.yml) merges eligible green pull requests
+
+## Engineering standards
+
+- Keep secrets out of git. Copy [`.env.example`](.env.example) to `.env` locally.
+- Pin GitHub Actions to commit SHAs.
+- Fail closed: missing files, invalid JSON/YAML, and broken scripts fail validation.
+- Prefer small, reviewable changes with a known rollback.
+- Run `.\scripts\check.ps1` or `./scripts/check.sh` before opening a pull request.
+- Non-security major dependency updates stay open. Security fixes merge only after checks succeed.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---------|----------------|
+| `python` / `python3` not found | Install Python 3.11+ and reopen the shell |
+| `Missing virtualenv` | Run `.\scripts\setup.ps1` or `./scripts/setup.sh` |
+| WSL script path errors | Use a drive-letter checkout such as `C:\dev\engineering-lab` |
+| Wrong WSL distro | `wsl -l -v`, then pass `-Distro <ExactName>` |
+| `ansible-galaxy` fails | Upgrade pip, confirm Galaxy is reachable, retry setup |
+| CI timeout on Ansible | Re-run the job; the workflow caches pip wheels after the first run |
+
 ## Secrets and local-only configuration
 
-- **`.gitignore`:** Commit and push it. It is the shared rulebook for what must **not** enter git (artifacts, secrets, local overrides). Only personal one-off ignores belong in your global git config or `.git/info/exclude`.
-- **Parameterized values:** Put secrets and environment-specific values in `.env` (see [`.env.example`](.env.example)), `*.tfvars`, or your OS user profile (`~/.aws`, etc.). Those paths are covered by [`.gitignore`](.gitignore).
-- **Git / GitHub:** Use [Git Credential Manager](https://github.com/git-ecosystem/git-credential-manager) or `gh auth login` — do not embed tokens in remote URLs or committed files.
-- **Terraform:** Commit `.terraform.lock.hcl` when you add Terraform code; keep `terraform.tfstate` and `*.auto.tfvars` local (ignored).
-- **Scan before push:** From the repo root, run `gitleaks detect -v` to check tracked files and git history for accidental secrets.
+- Commit [`.gitignore`](.gitignore). It is the shared rulebook for files that must not enter git.
+- Put secrets in `.env`, `*.tfvars`, or your OS user profile. Those paths are ignored.
+- Use Git Credential Manager or `gh auth login`. Do not embed tokens in remotes.
+- Scan before push: `gitleaks detect -v`.
+
+## Cursor IDE
+
+This repository does not ship a per-project `mcp.json`. Configure MCP in the user Cursor directory:
+
+| OS | MCP config | Rules |
+|----|------------|-------|
+| Windows | `%USERPROFILE%\.cursor\mcp.json` | `%USERPROFILE%\.cursor\rules\` |
+| macOS / Linux | `~/.cursor/mcp.json` | `~/.cursor/rules/` |
 
 ## License
 

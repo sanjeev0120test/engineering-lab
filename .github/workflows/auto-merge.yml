@@ -20,7 +20,7 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
   # zizmor: ignore[dangerous-triggers] -- metadata only; PR code is never checked out.
   workflow_run:
-    workflows: ["gitleaks"]
+    workflows: ["gitleaks", "ci"]
     types: [completed]
   schedule:
     - cron: "17 * * * *"
