@@ -10,7 +10,8 @@ Do not open a public issue for secrets, credential leaks, or exploitable defects
 
 - Gitleaks scans pull requests and `main`.
 - CI validates repository structure, scripts, and the sample IAM policy.
-- Pull requests merge only after checks succeed.
+- The `main` ruleset requires a pull request plus `python`, `shell`, `ansible`, and `secrets scan`.
+- Direct pushes to `main` are blocked.
 - Dependabot security fixes merge only after checks succeed. Non-security major updates stay open.
 - Local virtualenvs, `.env`, Terraform state, and cloud credentials are gitignored.
 
