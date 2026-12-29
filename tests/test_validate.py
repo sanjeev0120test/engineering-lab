@@ -8,10 +8,12 @@ from pathlib import Path
 from engineering_lab.errors import ValidationError
 from engineering_lab.validate import (
     find_repo_root,
+    validate_ci_workflow,
     validate_collections,
     validate_env_example,
     validate_iam_policy,
     validate_repo,
+    validate_scripts,
 )
 
 
@@ -71,3 +73,59 @@ def test_env_example_rejects_live_secret(tmp_path: Path) -> None:
     findings = validate_env_example(tmp_path)
     assert findings
     assert "non-placeholder secret" in findings[0].message
+
+
+def test_scripts_accept_current_repository(repo_root: Path) -> None:
+    assert validate_scripts(repo_root) == []
+
+
+def test_scripts_require_shebang_and_strict_bash(tmp_path: Path) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "ansible-macos.sh").write_text("echo missing-guards\n", encoding="utf-8")
+    messages = [item.message for item in validate_scripts(tmp_path)]
+    assert any("missing shebang" in message for message in messages)
+    assert any("strict bash mode" in message for message in messages)
+
+
+def test_scripts_require_powershell_param_and_exit_code(tmp_path: Path) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "ansible-wsl.ps1").write_text("Write-Host 'no guards'\n", encoding="utf-8")
+    messages = [item.message for item in validate_scripts(tmp_path)]
+    assert any("missing param block" in message for message in messages)
+    assert any("WSL exit code" in message for message in messages)
+
+
+def test_ci_workflow_accepts_current_repository(repo_root: Path) -> None:
+    assert validate_ci_workflow(repo_root) == []
+
+
+def test_ci_workflow_requires_jobs_and_timeout(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text("name: ci\n", encoding="utf-8")
+    messages = [item.message for item in validate_ci_workflow(tmp_path)]
+    assert any("jobs are required" in message for message in messages)
+    assert any("timeout-minutes" in message for message in messages)
+
+
+def test_ci_workflow_rejects_timeout_over_two_minutes(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text(
+        "name: ci\njobs:\n  python:\n    timeout-minutes: 3\n",
+        encoding="utf-8",
+    )
+    findings = validate_ci_workflow(tmp_path)
+    assert findings
+    assert "2 minutes or less" in findings[0].message
+
+
+def test_ci_workflow_rejects_invalid_yaml(tmp_path: Path) -> None:
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text("jobs: [\n", encoding="utf-8")
+    findings = validate_ci_workflow(tmp_path)
+    assert findings
+    assert "Invalid YAML" in findings[0].message
