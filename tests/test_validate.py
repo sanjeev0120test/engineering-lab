@@ -8,9 +8,11 @@ from pathlib import Path
 from engineering_lab.errors import ValidationError
 from engineering_lab.validate import (
     find_repo_root,
+    validate_ansible_layout,
     validate_ci_workflow,
     validate_collections,
     validate_env_example,
+    validate_gitignore,
     validate_iam_policy,
     validate_repo,
     validate_scripts,
@@ -120,6 +122,29 @@ def test_ci_workflow_rejects_timeout_over_two_minutes(tmp_path: Path) -> None:
     findings = validate_ci_workflow(tmp_path)
     assert findings
     assert "2 minutes or less" in findings[0].message
+
+
+def test_gitignore_requires_secret_and_state_patterns(tmp_path: Path) -> None:
+    (tmp_path / ".gitignore").write_text(".venv/\n", encoding="utf-8")
+    messages = [item.message for item in validate_gitignore(tmp_path)]
+    assert any("must ignore .env" in message for message in messages)
+    assert any("must ignore *.tfstate" in message for message in messages)
+
+
+def test_ansible_layout_requires_inventory_and_localhost(tmp_path: Path) -> None:
+    ansible = tmp_path / "ansible"
+    (ansible / "inventory").mkdir(parents=True)
+    (ansible / "playbooks").mkdir()
+    (ansible / "ansible.cfg").write_text("[defaults]\n", encoding="utf-8")
+    (ansible / "inventory" / "localhost.ini").write_text("[lab]\n", encoding="utf-8")
+    (ansible / "playbooks" / "lab_health.yml").write_text(
+        "- hosts: all\n  tasks: []\n",
+        encoding="utf-8",
+    )
+    messages = [item.message for item in validate_ansible_layout(tmp_path)]
+    assert any("inventory path is not set" in message for message in messages)
+    assert any("localhost is not defined" in message for message in messages)
+    assert any("first play must target localhost" in message for message in messages)
 
 
 def test_ci_workflow_rejects_invalid_yaml(tmp_path: Path) -> None:
