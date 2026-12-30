@@ -3,5 +3,6 @@
 #   python -m pip install --upgrade pip
 #   pip install -r requirements-ansible.txt
 #   ansible-galaxy collection install -r ansible/collections.yml
-ansible-core>=2.19.15,<2.20
+# Exact pin: Dependabot fails on a range whose floor is already the newest release.
+ansible-core==2.19.15
 ansible-lint>=26.11.1,<27
